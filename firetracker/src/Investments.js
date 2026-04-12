@@ -1,54 +1,55 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import { fetchQuote } from './stockApi';
 
 function Investments() {
-  const [wishlistStocks] = useState(['EXP', 'OXY']);  // List of wishlist stocks
-  const [wishlistDetails, setWishlistDetails] = useState({});  // Store price for wishlist stocks
+  const [wishlistStocks] = useState(['EXP', 'OXY']);
+  const [wishlistDetails, setWishlistDetails] = useState({});
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const apiKey = process.env.REACT_APP_ALPHA_VANTAGE_API_KEY;
-
 
   // Fetch current price for wishlist stocks
   useEffect(() => {
     const fetchWishlistData = async () => {
-      const wishlistResults = {};
+      const results = {};
+      const failed = [];
+
       for (const stock of wishlistStocks) {
         try {
-          const url = `https://www.alphavantage.co/query?function=TIME_SERIES_INTRADAY&symbol=${stock}&interval=5min&apikey=${apiKey}`;
-          const response = await axios.get(url);
-
-          if (response.data && response.data['Time Series (5min)']) {
-            const timeSeries = response.data['Time Series (5min)'];
-            const mostRecentTime = Object.keys(timeSeries)[0];  // Get the most recent time
-            const lastPrice = parseFloat(timeSeries[mostRecentTime]['4. close']);  // Most recent closing price
-
-            wishlistResults[stock] = {
-              price: lastPrice.toFixed(2),  //saves the most recent price
-            };
-          }
-        } catch (error) {
-          console.error(`Error fetching data for wishlist stock ${stock}:`, error);
-          setError('Failed to fetch stock data for some wishlist stocks.');
+          const quote = await fetchQuote(stock);
+          results[stock] = {
+            price: quote.price.toFixed(2),
+          };
+        } catch (err) {
+          console.error(`Error fetching data for ${stock}:`, err);
+          failed.push(stock);
         }
       }
-      setWishlistDetails(wishlistResults);  // Update state with price for wishlist stocks
+
+      if (failed.length > 0) {
+        setError(`Failed to fetch data for: ${failed.join(', ')}`);
+      }
+      setWishlistDetails(results);
+      setLoading(false);
     };
 
     fetchWishlistData();
-  }, [wishlistStocks, apiKey]);
+  }, [wishlistStocks]);
 
   return (
     <div>
       <h2>Wishlist Stocks</h2>
       {error && <p>{error}</p>}
-      {/*Displays the list of stocks with current price */}
-      <ul>
-        {wishlistStocks.map(stock => (
-          <li key={stock}>
-            {stock} - Current Price: ${wishlistDetails[stock]?.price || 'Loading...'}
-          </li>
-        ))}
-      </ul>
+      {loading ? (
+        <p>Loading wishlist data...</p>
+      ) : (
+        <ul>
+          {wishlistStocks.map(stock => (
+            <li key={stock}>
+              {stock} - Current Price: ${wishlistDetails[stock]?.price || 'N/A'}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

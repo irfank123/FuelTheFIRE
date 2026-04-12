@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
-import { Line } from 'react-chartjs-2';  // Import Line chart from react-chartjs-2
+import { fetchDailyData } from './stockApi';
+import { Line } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -23,15 +23,12 @@ ChartJS.register(
 );
 
 function Portfolio() {
-  const [stocks] = useState(['VTI', 'AMZN']);  // List of stocks I own
-  const [selectedStock, setSelectedStock] = useState(null);  // The stock that is selected
+  const [stocks] = useState(['VTI', 'AMZN']);
+  const [selectedStock, setSelectedStock] = useState(null);
   const [stockData, setStockData] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [stockDetails, setStockDetails] = useState({});  // Store price and percentage change for all stocks
-
-  const apiKey = process.env.REACT_APP_ALPHA_VANTAGE_API_KEY;
-
+  const [stockDetails, setStockDetails] = useState({});
 
   // Fetches percentage change and price for all stocks in the list
   useEffect(() => {
@@ -39,57 +36,39 @@ function Portfolio() {
       const results = {};
       for (const stock of stocks) {
         try {
-          const url = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${stock}&apikey=${apiKey}`;
-          const response = await axios.get(url);
+          const data = await fetchDailyData(stock);
+          const last14Days = data.slice(-14);
 
-          if (response.data && response.data['Time Series (Daily)']) {
-            const timeSeries = response.data['Time Series (Daily)'];
-            const data = Object.keys(timeSeries).map(date => ({
-              date,
-              price: parseFloat(timeSeries[date]['4. close']),  // Use the closing price
-            }));
-
-            const last7DaysData = data.slice(0, 14);  // Get the last 14 days
-            const firstPrice = last7DaysData[13]?.price;  // Oldest price in the last 14 days
-            const lastPrice = last7DaysData[0]?.price;   // Most recent price
+          if (last14Days.length >= 2) {
+            const firstPrice = last14Days[0].price;
+            const lastPrice = last14Days[last14Days.length - 1].price;
             const percentageChange = ((lastPrice - firstPrice) / firstPrice) * 100;
 
             results[stock] = {
-              price: lastPrice.toFixed(2),  //saves the most recent price
-              percentageChange: percentageChange.toFixed(2),  // saves percentage change
+              price: lastPrice.toFixed(2),
+              percentageChange: percentageChange.toFixed(2),
             };
           }
         } catch (error) {
           console.error(`Error fetching data for ${stock}:`, error);
         }
       }
-      setStockDetails(results);  // updates state with price and percentage change for all stocks
+      setStockDetails(results);
     };
 
     fetchAllStockData();
-  }, [stocks, apiKey]);
+  }, [stocks]);
 
-  //fetches and show sthe chart for the selected stock
+  // Fetches and shows the chart for the selected stock
   const handleStockClick = async (stock) => {
     setLoading(true);
     setError(null);
     setSelectedStock(stock);
 
     try {
-      const url = `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${stock}&apikey=${apiKey}`;
-      const response = await axios.get(url);
-
-      if (response.data && response.data['Time Series (Daily)']) {
-        const timeSeries = response.data['Time Series (Daily)'];
-        const data = Object.keys(timeSeries).map(date => ({
-          date,
-          price: parseFloat(timeSeries[date]['4. close']),  //uses the closing price
-        }));
-
-        setStockData(data.slice(0, 14).reverse());  //limits to last 14 days and reverse to show oldest to newest
-      } else {
-        setError('No stock data available.');
-      }
+      const data = await fetchDailyData(stock);
+      const last14Days = data.slice(-14);
+      setStockData(last14Days);
     } catch (error) {
       setError('Failed to fetch stock data.');
     }
@@ -98,18 +77,17 @@ function Portfolio() {
 
   // Prepare chart data
   const chartData = {
-    labels: stockData.map((data) => data.date),  // Dates for x-axis
+    labels: stockData.map((d) => d.date),
     datasets: [
       {
         label: `${selectedStock} Stock Price ($)`,
-        data: stockData.map((data) => data.price),  // Prices for y-axis
+        data: stockData.map((d) => d.price),
         borderColor: 'rgba(75, 192, 192, 1)',
         fill: false,
       },
     ],
   };
 
-  // Options for the chart
   const chartOptions = {
     responsive: true,
     plugins: {
@@ -126,17 +104,16 @@ function Portfolio() {
   return (
     <div>
       <h2>Portfolio</h2>
-      <p>Click on any stock below to see its price graph for the last 14 days. smart boy</p> 
+      <p>Click on any stock below to see its price graph for the last 14 days.</p>
       <ul>
         {stocks.map(stock => (
           <li key={stock} onClick={() => handleStockClick(stock)} style={{ cursor: 'pointer' }}>
-            {stock} - Price: ${stockDetails[stock]?.price || 'Loading...'}, 
+            {stock} - Price: ${stockDetails[stock]?.price || 'Loading...'},
             Change: {stockDetails[stock]?.percentageChange || 'Loading...'}%
           </li>
         ))}
       </ul>
 
-      {/* Show the chart when a stock is clicked */}
       {selectedStock && (
         <div>
           {loading ? (
@@ -153,4 +130,3 @@ function Portfolio() {
 }
 
 export default Portfolio;
-
